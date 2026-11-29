@@ -31,7 +31,9 @@ dependencyResolutionManagement {
     }
 }
 
+// TACH -->
 rootProject.name = "tachiyomi-extensions"
+// <-- TACH
 
 /**
  * Add or remove modules to load as needed for local development here.
