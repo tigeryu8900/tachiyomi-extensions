@@ -174,13 +174,11 @@ index = index_pb2.Index(
     name="Tachiyomi Extensions (tigeryu8900)",
     badgeLabel="TACH",
     signingKey="3aabe16c2594c64db760ff25cd5b12d15724c4aa4e817547a8779672e8cc0bed",
-    # <-- TACH
     contact=index_pb2.Contact(
-        # TACH -->
         website="https://github.com/tigeryu8900/tachiyomi-extensions",
-        # <-- TACH
     ),
     extensionList=index_pb2.ExtensionList(extensions=final_extensions),
+    # <-- TACH
 )
 
 with REPO_DIR.joinpath("index.json").open("w", encoding="utf-8") as f:
