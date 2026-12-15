@@ -25,7 +25,6 @@ dependencies {
     }
     //noinspection UseTomlInstead
     compileOnly("io.insert-koin:koin-core:4.2.2")
-    compileOnly(project(":stub"))
     // <-- TACH
 
     compileOnly(libs.bundles.common)

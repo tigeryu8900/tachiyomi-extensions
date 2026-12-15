@@ -4,14 +4,13 @@ import android.app.Application
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
 import androidx.annotation.MainThread
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.util.system.isOutdated
 import keiyoushi.utils.ForegroundActivity
 import keiyoushi.utils.injektOrUpdate
 import keiyoushi.utils.runWebViewBlocking
@@ -19,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -39,7 +39,34 @@ internal object CloudflareInterceptor : Interceptor {
         })
     """.trimIndent()
 
-    private val networkHelper: NetworkHelper = Injekt.get()
+    private val cookieManager = CookieManager.getInstance()
+
+    private fun getCookies(url: HttpUrl): List<Cookie> {
+        val cookies = cookieManager.getCookie(url.toString())
+
+        return if (cookies != null && cookies.isNotEmpty()) {
+            cookies.split(";").mapNotNull { Cookie.parse(url, it) }
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun removeCookies(url: HttpUrl, cookieNames: List<String>? = null, maxAge: Int = -1): Int {
+        val urlString = url.toString()
+        val cookies = cookieManager.getCookie(urlString) ?: return 0
+
+        fun List<String>.filterNames(): List<String> = if (cookieNames != null) {
+            this.filter { it in cookieNames }
+        } else {
+            this
+        }
+
+        return cookies.split(";")
+            .map { it.substringBefore("=") }
+            .filterNames()
+            .onEach { cookieManager.setCookie(urlString, "$it=;Max-Age=$maxAge") }
+            .count()
+    }
 
     private typealias LocksData = LinkedHashMap<String, Pair<ReentrantReadWriteLock, ReentrantReadWriteLock>>
 
@@ -84,7 +111,7 @@ internal object CloudflareInterceptor : Interceptor {
 
     private const val DEFAULT_HEIGHT = 1080
 
-    private fun clearance(url: HttpUrl): String? = networkHelper.cookieJar.loadForRequest(url).find { it.name == "cf_clearance" }?.value
+    private fun clearance(url: HttpUrl): String? = getCookies(url).find { it.name == "cf_clearance" }?.value
 
     private fun isSolved(url: HttpUrl, oldClearance: String?): Boolean = clearance(url).let { it != oldClearance && !it.isNullOrBlank() }
 
@@ -121,10 +148,10 @@ internal object CloudflareInterceptor : Interceptor {
                         return@withLock
                     }
 
-                    networkHelper.cookieJar.remove(url, listOf("cf_clearance"), 0)
+                    removeCookies(url, listOf("cf_clearance"), 0)
 
                     if (!resolveInWebView(chain, response.body, oldClearance)) {
-                        networkHelper.cookieJar.remove(url, listOf("cf_clearance"), 0)
+                        removeCookies(url, listOf("cf_clearance"), 0)
                         throw IOException("Failed to bypass Cloudflare")
                     }
                 }
@@ -163,6 +190,31 @@ internal object CloudflareInterceptor : Interceptor {
         delay((10..100).random().milliseconds)
         return dispatchKeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE)
     }
+
+    // Based on https://stackoverflow.com/a/29218966
+    private fun WebView.getDefaultUserAgentString(): String {
+        val originalUA: String = settings.userAgentString
+
+        // Next call to getUserAgentString() will get us the default
+        settings.userAgentString = null
+        val defaultUserAgentString = settings.userAgentString
+
+        // Revert to original UA string
+        settings.userAgentString = originalUA
+
+        return defaultUserAgentString
+    }
+
+    private fun WebView.getWebViewMajorVersion(): Int {
+        val uaRegexMatch = """.*Chrome/(\d+)\..*""".toRegex().matchEntire(getDefaultUserAgentString())
+        return if (uaRegexMatch != null && uaRegexMatch.groupValues.size > 1) {
+            uaRegexMatch.groupValues[1].toInt()
+        } else {
+            0
+        }
+    }
+
+    private fun WebView.isOutdated(): Boolean = getWebViewMajorVersion() < 118
 
     private fun resolveInWebView(
         chain: Interceptor.Chain,
