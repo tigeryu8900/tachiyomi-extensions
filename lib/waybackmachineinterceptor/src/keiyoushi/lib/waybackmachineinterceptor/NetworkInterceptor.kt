@@ -1,17 +1,18 @@
 package keiyoushi.lib.waybackmachineinterceptor
 
 import android.content.SharedPreferences
-import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.POST
 import keiyoushi.lib.waybackmachineinterceptor.RateLimit.rateLimit
+import keiyoushi.network.DEFAULT_CACHE_CONTROL
 import keiyoushi.utils.parseAs
 import kotlinx.serialization.Serializable
+import okhttp3.CacheControl
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
+import okhttp3.Request
 import okhttp3.Response
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -48,7 +49,7 @@ internal object NetworkInterceptor : Interceptor {
      * Get a timestamp from a Wayback Machine URL without a timestamp
      */
     private fun getTimestamp(archiveUrl: HttpUrl): String? = client
-        .newCall(GET(archiveUrl, Headers.Builder().build()))
+        .newCall(Request.Builder().url(archiveUrl).cacheControl(CacheControl.FORCE_NETWORK).build())
         .execute()
         .use { response ->
             response.header("Location")?.let {
@@ -83,15 +84,18 @@ internal object NetworkInterceptor : Interceptor {
         credentials: String,
         body: FormBody,
     ): Response = client.newCall(
-        POST(
-            SAVE_PREFIX,
-            Headers
-                .Builder()
-                .add("Accept", "application/json")
-                .add("Authorization", "LOW $credentials")
-                .build(),
-            body,
-        ),
+        Request
+            .Builder()
+            .url(SAVE_PREFIX)
+            .headers(
+                Headers
+                    .Builder()
+                    .add("Accept", "application/json")
+                    .add("Authorization", "LOW $credentials")
+                    .build(),
+            )
+            .post(body)
+            .build(),
     ).execute()
 
     @Serializable
