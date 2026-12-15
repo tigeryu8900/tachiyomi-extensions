@@ -3,7 +3,6 @@ package keiyoushi.lib.waybackmachineinterceptor
 import android.content.SharedPreferences
 import eu.kanade.tachiyomi.network.NetworkHelper
 import keiyoushi.lib.waybackmachineinterceptor.RateLimit.rateLimit
-import keiyoushi.network.DEFAULT_CACHE_CONTROL
 import keiyoushi.utils.parseAs
 import kotlinx.serialization.Serializable
 import okhttp3.CacheControl
