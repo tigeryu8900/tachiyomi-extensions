@@ -5,16 +5,16 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.lib.imagesize.ImageSize
 import keiyoushi.lib.imagesize.WebpSizeGetter
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.aesDecrypt
 import keiyoushi.utils.aesGcm
 import keiyoushi.utils.booleanOrNull
@@ -36,24 +36,28 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import kotlin.math.roundToInt
+import kotlin.text.get
 import kotlin.time.Duration.Companion.milliseconds
 
 abstract class VineTheme :
     KeiSource(),
     ConfigurableSource {
 
+    // TACH -->
+    // override fun OkHttpClient.Builder.configureClient() = addInterceptor(FragmentInterceptor())
     override fun OkHttpClient.Builder.configureClient() = apply {
         addInterceptor(SplitImageInterceptor())
         addInterceptor(FragmentInterceptor())
     }
+    // <-- TACH
 
     private val preferences by getPreferencesLazy()
 
     private val rscHeaders: Headers get() = headersBuilder().set("rsc", "1").build()
 
-    override suspend fun getPopularManga(page: Int): MangasPage = getApiMangasPage(page, "popular")
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getApiMangasPage(page, "popular")
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = getApiMangasPage(page, "updated")
+    override suspend fun getLatestMangaList(page: Int): MangasPage = getApiMangasPage(page, "updated")
 
     private suspend fun getApiMangasPage(page: Int, sort: String): MangasPage {
         val url = "$baseUrl/api/series".toHttpUrl().newBuilder()
@@ -92,7 +96,7 @@ abstract class VineTheme :
         return detail.series.toSManga(baseUrl, fallbackSlug = slug, author = body.parseAuthor())
     }
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -102,18 +106,21 @@ abstract class VineTheme :
         val details = body.extractNextJsRsc<DetailDto>(DetailDto::nextJsFilter)
 
         val updatedManga = details?.series?.toSManga(baseUrl, manga, author = body.parseAuthor()) ?: manga
+        // TACH -->
+        // val updatedChapters = if (fetchChapters) fetchAllChapters(manga, details, chapters) else chapters
         val updatedChapters = if (fetchChapters) {
             fetchAllChapters(manga, details, chapters, updatedManga.memo["webtoon"]?.booleanOrNull == true)
         } else {
             chapters
         }
+        // <-- TACH
 
         return SMangaUpdate(updatedManga, updatedChapters)
     }
 
     override val supportsRelatedMangas: Boolean get() = true
 
-    override suspend fun fetchRelatedMangaList(manga: SManga): List<SManga> = getRsc(getDetailsUrl(manga))
+    override suspend fun getRelatedMangaList(manga: SManga): List<SManga> = getRsc(getDetailsUrl(manga))
         .extractNextJs<RelatedDto>(RelatedDto::nextJsFilter)
         ?.similarSeries
         .orEmpty()
@@ -133,14 +140,17 @@ abstract class VineTheme :
         .addQueryParameter("sort", "desc")
         .build()
 
+    // TACH -->
     private suspend fun fetchAllChapters(
         manga: SManga,
         details: DetailDto?,
         existing: List<SChapter>,
         webtoon: Boolean = false,
     ): List<SChapter> {
+        // <-- TACH
         if (details == null) return emptyList()
         val hideLocked = preferences.getBoolean(HIDE_LOCKED_PREF, true)
+        val isPartialFetch = existing.isNotEmpty() && details.totalPages > 1
         val allChapters = if (existing.isEmpty() && details.totalPages > 1) {
             details.chapters + coroutineScope {
                 (2..details.totalPages).map { page ->
@@ -159,13 +169,19 @@ abstract class VineTheme :
         }
         val fetched = allChapters
             .filter { !(it.isLocked && hideLocked) }
-            .map { it.toSChapter(manga, details.series.team?.name) }
-        val retained = existing.filter {
-            !(hideLocked && it.memo["isLocked"]?.booleanOrNull == true)
+            .map { it.toSChapter(manga, details.series.team?.name, baseUrl) }
+        val retained = if (isPartialFetch) {
+            // Only page one is fetched on a paginated refresh, and it holds the newest chapters.
+            val newest = details.chapters.maxOfOrNull { it.chapterNumber } ?: Float.MAX_VALUE
+            existing.filter {
+                !(hideLocked && it.memo["isLocked"]?.booleanOrNull == true) && it.chapterNumber <= newest
+            }
+        } else {
+            emptyList()
         }
         return (fetched + retained)
             .distinctBy { it.url }
-            .sortedByDescending { it.chapter_number }
+            .sortedByDescending { it.chapterNumber }
     }
 
     override suspend fun getPageList(chapter: SChapter): List<Page> {
@@ -180,6 +196,12 @@ abstract class VineTheme :
         } else {
             null
         }
+        /* TACH -->
+        return pages.mapIndexed { index, page ->
+            val imageUrl = if (page.fragmentMap != null) page.toLayoutUrl(masterKey!!) else page.imageUrl!!.toAbsoluteUrl(baseUrl)
+            Page(index, imageUrl = imageUrl)
+        }
+        <-- TACH */
         if (preferences.getBoolean(SPLIT_IMAGES_PREF, false) && chapter.memo["webtoon"]?.booleanOrNull != true) {
             return coroutineScope {
                 val headers = headersBuilder().set("Range", WebpSizeGetter.RANGE).build()
@@ -247,9 +269,12 @@ abstract class VineTheme :
                 Page(index, imageUrl = imageUrl)
             }
         }
+        // <-- TACH
     }
 
+    // TACH -->
     private fun PageDto.toLayoutUrl(masterKey: ByteArray): Pair<String, FragmentMapDto> {
+        // <-- TACH
         val pageKey = id.hmacSha256(masterKey)
         val map = fragmentMap!!.decodeBase64()
             .aesDecrypt(aesGcm(pageKey, fragmentMapIv!!.decodeBase64()))
@@ -264,7 +289,9 @@ abstract class VineTheme :
         return layout.parts.first().url.toHttpUrl().newBuilder()
             .fragment(layout.toJsonString())
             .build()
+            // TACH -->
             .toString() to map
+        // <-- TACH
     }
 
     override val supportsFilterFetching: Boolean get() = true
@@ -302,6 +329,7 @@ abstract class VineTheme :
             setDefaultValue(true)
         }.also(screen::addPreference)
 
+        // TACH -->
         SwitchPreferenceCompat(screen.context).apply {
             key = SPLIT_IMAGES_PREF
             title = "Split Images"
@@ -311,6 +339,7 @@ abstract class VineTheme :
                 "you may need to delete downloaded chapters and clear chapter cache."
             setDefaultValue(false)
         }.also(screen::addPreference)
+        // <-- TACH
     }
 
     override fun getMangaUrl(manga: SManga): String {
@@ -328,7 +357,10 @@ abstract class VineTheme :
 
     companion object {
         private const val HIDE_LOCKED_PREF = "pref_hide_locked_chapters"
+
+        // TACH -->
         private const val SPLIT_IMAGES_PREF = "pref_split_images"
         private const val IMAGE_SIZE_RETRIES = 3
+        // <-- TACH
     }
 }

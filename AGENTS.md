@@ -7,8 +7,7 @@ extensions in general, since common patterns have changed.
 
 A few points that are easy to get wrong from stale training data:
 
-- **Sources must extend `KeiSource`** (`libVersion = "1.6"`), never `HttpSource` directly - the
-  build fails otherwise. See [KeiSource](CONTRIBUTING.md#keisource).
+- **Sources must extend `KeiSource`**, never `HttpSource` directly - the build fails otherwise. See [KeiSource](CONTRIBUTING.md#keisource).
   - **Metadata is injected via KSP:** Do NOT manually declare or `override val name`, `lang`, `id`, or `baseUrl` in your `@Source` class. These are defined using `source {}` blocks in `build.gradle.kts` and injected automatically.
 - **`SourceFactory` is obsolete:** Do NOT implement `SourceFactory` to create multiple sources. Instead, add multiple `source {}` blocks in the extension's `build.gradle.kts`.
 - **Generated Preferences:** Do NOT write manual `SharedPreferences` logic for base URL mirrors or custom user URLs. Use `baseUrl { mirrors(...) }` or `baseUrl { custom(...) }` inside the `source {}` block in `build.gradle.kts`.
@@ -49,6 +48,10 @@ Run lint directly on shared modules, for example
 `./gradlew :lib-multisrc:madara:lintRelease` or `./gradlew :lib:myhelper:lintRelease`.
 Linting only an extension that depends on a shared module does not reliably report issues in the
 dependency itself. Apply the same rule to `:core:lintRelease` when explicitly working on `core/`.
+
+Lint only fails on errors. Warnings still pass, and are printed after each module's lint run, so
+don't pass `-q` to these commands: it hides them. Fix the warnings on lines you changed, and leave
+older ones on lines you didn't touch out of the PR. The PR check annotates warnings on changed lines.
 
 ## Opening a pull request
 

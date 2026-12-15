@@ -26,6 +26,7 @@ or fix them directly by submitting a Pull Request.
     - [Loading a subset of Gradle modules](#loading-a-subset-of-gradle-modules)
       - [Extension file structure](#extension-file-structure)
       - [build.gradle.kts](#buildgradlekts)
+    - [Versioning](#versioning)
     - [Source declaration](#source-declaration)
       - [Annotate your source class](#annotate-your-source-class)
       - [Declare sources in build.gradle.kts](#declare-sources-in-buildgradlekts)
@@ -51,7 +52,7 @@ or fix them directly by submitting a Pull Request.
         - [Filter helpers - `firstInstance` / `firstInstanceOrNull`](#filter-helpers---firstinstance--firstinstanceornull)
         - [SharedPreferences - `getPreferences` / `getPreferencesLazy`](#sharedpreferences---getpreferences--getpreferenceslazy)
         - [Next.js data extraction - `extractNextJs` / `extractNextJsRsc`](#nextjs-data-extraction---extractnextjs--extractnextjsrsc)
-        - [Extracting URLs - `setUrlWithoutDomain` + `absUrl`](#extracting-urls---seturlwithoutdomain--absurl)
+        - [Extracting URLs - `getUrlWithoutDomain` + `absUrl`](#extracting-urls---geturlwithoutdomain--absurl)
         - [GraphQL Requests - `graphQLBody` / `parseGraphQLAs`](#graphql-requests---graphqlbody--parsegraphqlas)
         - [GraphQL GET requests - `graphQLGet`](#graphql-get-requests---graphqlget)
         - [JsonElement accessor helpers](#jsonelement-accessor-helpers)
@@ -267,8 +268,7 @@ $ python ext-bootstrap.py -n "My Source" -l en -u https://mysource.com
 
 This creates `src/<lang>/<mysourcename>/build.gradle.kts` along with the extension's package
 directory and a starter source class. New (non-multisrc) sources are scaffolded extending
-`KeiSource` with `libVersion = "1.6"`; sources based on an existing multisrc theme (`-m`) extend
-that theme's base class and use its `libVersion`.
+`KeiSource`; sources based on an existing multisrc theme (`-m`) extend that theme's base class.
 
 Available options:
 
@@ -349,9 +349,8 @@ plugins {
 
 keiyoushi {
     name = "Example" // Replace with your actual source name
-    versionCode = 1
+    versionCode = 0
     contentWarning = ContentWarning.NSFW // Options: ContentWarning.SAFE, ContentWarning.MIXED, ContentWarning.NSFW
-    libVersion = "1.6"
 
     source {
         name = "Example" // Optional, defaults to the top-level name
@@ -366,16 +365,27 @@ At least one `source {}` block is required for every extension.
 | Field            | Description                                                                                                                                                                                                                               |
 |------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `name`           | The name of the extension. Should be romanized if site name is not in English.                                                                                                                                                            |
-| `versionCode`    | The extension version code. This must be a positive integer and incremented with any change to the code. Do not bump for changes that do not affect users, such as changing a private function to a public function.                      |
+| `versionCode`    | The extension version code. New extensions start at `0`. A PR that changes an extension must leave its final version code at the one on `main` + 1, however many commits the PR has; see [Versioning](#versioning).                       |
 | `contentWarning` | Content safety classification. Must be set explicitly to one of `ContentWarning.SAFE`, `ContentWarning.MIXED`, or `ContentWarning.NSFW`.                                                                                                  |
-| `libVersion`     | The extension library version. Must be `"1.6"`; the source class must implement `KeiSource` (see [Extension main class](#extension-main-class)). |
 | `theme`          | Name of a multi-source theme from `lib-multisrc/` to inherit from (e.g. `"madara"`). When set, the extension's version code is `theme.baseVersionCode + versionCode`.                                                                     |
 | `pkgName`        | Overrides the application ID suffix (defaults to `<lang>.<source dir>` derived from the module path). Only needed when moving a module to a different directory - see [Moving a source to a different directory](#moving-a-source-to-a-different-directory). |
 | `source {}`      | Declares one source (or multiple, for multi-language or multi-mirror extensions) using KSP code generation. This block is mandatory. See [Source declaration](#source-declaration).                                                       |
 | `deeplink {}`    | Declares a URL deeplink intent filter. See [URL intent filter](#url-intent-filter).                                                                                                                                                       |
 
-The extension's version name is generated automatically by concatenating `libVersion` and the calculated version code.
-With the example used above, the version would be `1.6.1`.
+The extension's version name is generated automatically by concatenating the extension library version (`1.6`) and the calculated version code.
+With the example used above, the version would be `1.6.0`.
+
+### Versioning
+
+Every PR that changes an extension in a way users notice must leave that extension's final version code at
+exactly the one on `main` + 1. Check the final version code, not the field you edited:
+
+- A new extension starts at `versionCode = 0`.
+- Several commits in one PR still add up to a single increment.
+- The final version code of a themed extension is `theme.baseVersionCode + versionCode`. If the PR also increments
+  the theme's `baseVersionCode`, that already makes every extension using it `main` + 1, so leave their own
+  `versionCode` as is.
+- Changes that do not affect users, such as making a private function public, need no increment.
 
 ### Source declaration
 
@@ -396,7 +406,7 @@ abstract class MySource : KeiSource() {
 }
 ```
 
-Sources must extend `KeiSource` (with `libVersion = "1.6"`), never `HttpSource` directly; the build fails otherwise - see [Extension main class](#extension-main-class) for details.
+Sources must extend `KeiSource`, never `HttpSource` directly; the build fails otherwise - see [Extension main class](#extension-main-class) for details.
 
 #### Declare sources in build.gradle.kts
 
@@ -405,9 +415,8 @@ Add one or more `source {}` blocks inside `keiyoushi {}`:
 ```kotlin
 keiyoushi {
     name = "My Source"
-    versionCode = 1
+    versionCode = 0
     contentWarning = ContentWarning.SAFE
-    libVersion = "1.6"
 
     source {
         lang = "en"
@@ -501,9 +510,8 @@ To expose multiple sources (previously done with `SourceFactory`), add multiple 
 ```kotlin
 keiyoushi {
     name = "Example"
-    versionCode = 1
+    versionCode = 0
     contentWarning = ContentWarning.SAFE
-    libVersion = "1.6"
 
     source {
         name = "Example EN"
@@ -525,9 +533,9 @@ The generated `keiyoushi.source.Generated` class implements `SourceFactory` auto
 
 #### Extension API
 
-Extensions rely on [extensions-lib](https://github.com/tachiyomiorg/extensions-lib), which provides
-some interfaces and stubs from the [app](https://github.com/mihonapp/mihon) for compilation
-purposes. The actual implementations can be found [in the Mihon source code](https://github.com/mihonapp/mihon/tree/main/app/src/main/java/eu/kanade/tachiyomi/source).
+Extensions compile against the `stub` module, derived from [tachiyomix](https://github.com/mihonapp/tachiyomix)
+1.6 with some changes. It provides some interfaces and stubs from the [app](https://github.com/mihonapp/mihon)
+for compilation purposes. The actual implementations can be found [in the Mihon source code](https://github.com/mihonapp/mihon/tree/main/app/src/main/java/eu/kanade/tachiyomi/source).
 Referencing the actual implementation will help with understanding extensions' call flow.
 
 #### lib tools
@@ -541,7 +549,7 @@ use case. Each lib is self-documented via KDoc comments in its Kotlin source fil
 
 | Module                                                                                                    | Description                                                                             |
 |-----------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| [`lib-aessiv`](https://github.com/keiyoushi/extensions-source/tree/main/lib/aessiv)                       | AES-SIV (RFC 5297) and AES-GCM-SIV (RFC 8452) AEAD decryption                           |
+| [`lib-aessiv`](https://github.com/keiyoushi/extensions-source/tree/main/lib/aessiv)                       | AES-SIV, AES-GCM-SIV, AEGIS, (X)ChaCha20/XSalsa20-Poly1305 and AES-CBC-HMAC decryption  |
 | [`lib-cronet`](https://github.com/keiyoushi/extensions-source/tree/main/lib/cronet)                       | Sends requests through the device's Cronet, for Chrome's TLS and HTTP/2                 |
 | [`lib-dataimage`](https://github.com/keiyoushi/extensions-source/tree/main/lib/dataimage)                 | Decodes base64 `data:image` strings into mock URLs that OkHttp can handle               |
 | [`lib-e4p`](https://github.com/keiyoushi/extensions-source/tree/main/lib/e4p)                             | Decodes and decrypts E4P-format manga page archives (TIFF/XEBP)                         |
@@ -550,7 +558,6 @@ use case. Each lib is self-documented via KDoc comments in its Kotlin source fil
 | [`lib-imagedecoder`](https://github.com/keiyoushi/extensions-source/tree/main/lib/imagedecoder)           | Decodes images to a `Bitmap` with the host app's decoder (AVIF, JPEG XL, HEIF)          |
 | [`lib-lzstring`](https://github.com/keiyoushi/extensions-source/tree/main/lib/lzstring)                   | LZ-String decompression and compression                                                 |
 | [`lib-publus`](https://github.com/keiyoushi/extensions-source/tree/main/lib/publus)                       | Handles Publus DRM-protected reader decryption, unscrambling, and page loading          |
-| [`lib-secretstream`](https://github.com/keiyoushi/extensions-source/tree/main/lib/secretstream)           | ChaCha20/Poly1305/X25519 cryptography for secret-stream encrypted sources               |
 | [`lib-speedbinb`](https://github.com/keiyoushi/extensions-source/tree/main/lib/speedbinb)                 | Processes, decrypts, and descrambles SpeedBinb reader payloads                          |
 | [`lib-synchrony`](https://github.com/keiyoushi/extensions-source/tree/main/lib/synchrony)                 | JavaScript deobfuscation via the Synchrony engine (QuickJS sandbox)                     |
 | [`lib-textinterceptor`](https://github.com/keiyoushi/extensions-source/tree/main/lib/textinterceptor)     | Renders plain text or HTML as a PNG image page                                          |
@@ -716,7 +723,7 @@ val element = myRequestDto.toJsonElement()
 
 When defining `@Serializable` classes for JSON parsing, **do not** use `data class` unless you actually need data class features (like `copy()` or destructuring). Use a regular `class` instead to reduce the generated bytecode size.
 
-Always use camelCase for Kotlin properties, except when mapping to external model properties that use snake_case (e.g., `thumbnail_url` in `SManga` or `date_upload` in `SChapter`). Only use `@SerialName` when the JSON key does not match the property name (e.g., mapping a snake_case JSON key like `cover_img` to `coverImg`, or an invalid Kotlin identifier like `_count` to `count`). If the JSON key already matches the property name exactly, `@SerialName` is redundant and should be omitted. It is also recommended to make fields `private` if they are only used internally (for instance, when mapping directly to `SManga` or `SChapter` within the DTO).
+Always use camelCase for Kotlin properties. Only use `@SerialName` when the JSON key does not match the property name (e.g., mapping a snake_case JSON key like `cover_img` to `coverImg`, or an invalid Kotlin identifier like `_count` to `count`). If the JSON key already matches the property name exactly, `@SerialName` is redundant and should be omitted. It is also recommended to make fields `private` if they are only used internally (for instance, when mapping directly to `SManga` or `SChapter` within the DTO).
 
 ```kotlin
 import kotlinx.serialization.SerialName
@@ -734,11 +741,11 @@ class MyDto(
     private val title: String, // No @SerialName needed if JSON key is "title"
     @SerialName("_count") private val count: Int, // Needed for invalid Kotlin identifiers
 ) {
-    fun toSManga() = SManga.create().apply {
-        url = mangaId.toString()
-        thumbnail_url = coverImg
-        this.title = title
-    }
+    fun toSManga() = SManga(
+        url = mangaId.toString(),
+        title = title,
+        thumbnailUrl = coverImg,
+    )
 }
 ```
 
@@ -793,7 +800,7 @@ the equivalent `2024-01-06T01:00:00+01:00`, use the `kotlin.time` helper:
 import keiyoushi.utils.tryParse
 import kotlin.time.Instant
 
-chapter.date_upload = Instant.tryParse(dateStr)
+chapter.dateUpload = Instant.tryParse(dateStr)
 ```
 
 For a site-specific format, declare a `java.time.format.DateTimeFormatter` at class or file level and
@@ -816,9 +823,9 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLI
 private val dateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 private val zonedDateTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
 
-chapter.date_upload = dateFormat.tryParseDate(dateStr, ZoneId.of("Europe/London"))
-chapter.date_upload = dateTimeFormat.tryParseDateTime(dateStr, ZoneId.of("Asia/Tokyo"))
-chapter.date_upload = zonedDateTimeFormat.tryParseZonedDateTime(dateStr)
+chapter.dateUpload = dateFormat.tryParseDate(dateStr, ZoneId.of("Europe/London"))
+chapter.dateUpload = dateTimeFormat.tryParseDateTime(dateStr, ZoneId.of("Asia/Tokyo"))
+chapter.dateUpload = zonedDateTimeFormat.tryParseZonedDateTime(dateStr)
 ```
 
 The date and local date-time helpers default to `ZoneId.systemDefault()`. Pass an explicit zone when
@@ -834,7 +841,7 @@ favor of these `kotlin.time` and `java.time` helpers.
 
 Always make requests with the `keiyoushi.network` suspend extensions on `OkHttpClient` - `get`,
 `post`, `put`, and `head`. Use them for every request inside your `KeiSource` suspend functions
-(`getPopularManga`, `getSearchMangaList`, `fetchMangaUpdate`, `getPageList`, etc.) instead of
+(`getPopularMangaList`, `getSearchMangaList`, `getMangaUpdate`, `getPageList`, etc.) instead of
 building a `Request` and calling `client.newCall(request).execute()`/`.await()` by hand.
 
 `get` and `post` take a `Fetch`, which sends the headers a browser sends for that kind of request (see
@@ -847,6 +854,7 @@ browser's DevTools Network tab:
 | Fetch/XHR       | `Fetch.XHR`      | JSON APIs, ajax, GraphQL                                       |
 | JS              | `Fetch.SCRIPT`   | reading a script, e.g. for an API key                          |
 | Img             | `Fetch.IMAGE`    | images                                                         |
+| Media           | `Fetch.MEDIA`    | audio, e.g. a page's background music                          |
 | -               | `Fetch.NONE`     | only when the request has to go out as built                   |
 
 ```kotlin
@@ -1031,15 +1039,17 @@ request header. You can call `response.extractNextJs<T>()` directly on the `Resp
 the utility automatically inspects the `Content-Type` header and safely routes to `extractNextJsRsc`
 for you without needing to manually extract the response body string.
 
-##### Extracting URLs - `setUrlWithoutDomain` + `absUrl`
+##### Extracting URLs - `getUrlWithoutDomain` + `absUrl`
 
-When extracting URLs from HTML, prefer `element.absUrl("href")` or `element.attr("abs:href")` over manually concatenating `baseUrl` + `path`. Combined with `setUrlWithoutDomain()`, this safely handles both absolute and relative links.
+`setUrlWithoutDomain()` is deprecated. New sources should store the id or slug in `url` and keep any other data they need in `memo` (see [Misc notes](#misc-notes)). Use `getUrlWithoutDomain()` only to keep existing `setUrlWithoutDomain()` usage working.
+
+When extracting URLs from HTML, prefer `element.absUrl("href")` or `element.attr("abs:href")` over manually concatenating `baseUrl` + `path`. Combined with `getUrlWithoutDomain()`, this safely handles both absolute and relative links.
 
 ```kotlin
-// Risky - setUrlWithoutDomain cannot resolve all relative URLs:
-setUrlWithoutDomain(element.attr("href"))
+// Risky - getUrlWithoutDomain cannot resolve all relative URLs:
+url = getUrlWithoutDomain(element.attr("href"))
 // Safe:
-setUrlWithoutDomain(element.absUrl("href"))
+url = getUrlWithoutDomain(element.absUrl("href"))
 ```
 
 ##### GraphQL Requests - `graphQLBody` / `parseGraphQLAs`
@@ -1428,7 +1438,7 @@ the main app has at the expense of app size.
 ### Extension main class
 
 The class annotated with `@Source` and referenced by your `source {}` block(s). **All
-extensions must implement `KeiSource`** (`libVersion = "1.6"`), either directly or through a theme.
+extensions must implement `KeiSource`**, either directly or through a theme.
 A `@Source` class that extends `HttpSource` directly fails the build.
 
 > [!NOTE]
@@ -1437,7 +1447,7 @@ A `@Source` class that extends `HttpSource` directly fails the build.
 | Class              | Description                                                                                                                                                                                     |
 |--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `SourceFactory`    | **Obsolete.** Used to expose multiple `Source`s manually. With `source {}` blocks, this is generated automatically.                                                                             |
-| `KeiSource`        | **The base class for all online sources** (`libVersion = "1.6"`). A suspend-based API. Use this directly or extend a `KeiSource`-based theme base class. See [KeiSource](#keisource) below.     |
+| `KeiSource`        | **The base class for all online sources**. A suspend-based API. Use this directly or extend a `KeiSource`-based theme base class. See [KeiSource](#keisource) below.     |
 | `HttpSource`       | Superclass of `KeiSource`. Do not extend it directly; `@Source` classes that do fail the build.                                                                                                 |
 | `ParsedHttpSource` | Deprecated, use `KeiSource` instead.                                                                                                                                                            |
 
@@ -1450,10 +1460,10 @@ Methods you must implement (no default - the class will not compile without them
 
 | Method                                                                                                                               | Notes                                                                                                                                      |
 |--------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `suspend fun getPopularManga(page: Int): MangasPage`                                                                                 | Make your HTTP calls with `client` (see [HTTP requests](#http-requests---okhttpclientget--post--put--head)) directly inside this function. |
-| `suspend fun getLatestUpdates(page: Int): MangasPage`                                                                                | Only called when `supportsLatest` is `true` (defaults to `true` on `KeiSource`).                                                           |
+| `suspend fun getPopularMangaList(page: Int): MangasPage`                                                                             | Make your HTTP calls with `client` (see [HTTP requests](#http-requests---okhttpclientget--post--put--head)) directly inside this function. |
+| `suspend fun getLatestMangaList(page: Int): MangasPage`                                                                              | Only called when `supportsLatest` is `true` (defaults to `true` on `KeiSource`).                                                           |
 | `suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage`                                          | Plain-text/filter search only; URL search queries are already routed to `getMangaByUrl`/`getMangasByUrl` instead.                          |
-| `suspend fun fetchMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean): SMangaUpdate` | See below - whether to honor the flags depends on whether details and chapters come from the same request.                                 |
+| `suspend fun getMangaUpdate(manga: SManga, chapters: List<SChapter>, fetchDetails: Boolean, fetchChapters: Boolean): SMangaUpdate`   | See below - whether to honor the flags depends on whether details and chapters come from the same request.                                 |
 | `suspend fun getPageList(chapter: SChapter): List<Page>`                                                                             | Fetch and parse the page list directly here.                                                                                               |
 
 Optional overrides (each has a working default; override only when your source needs different behavior):
@@ -1463,14 +1473,15 @@ Optional overrides (each has a working default; override only when your source n
 | `fun getHomeUrl(): String`                                            | Returns `baseUrl`.                                              | The browse screen's "Open in WebView" action should land somewhere other than `baseUrl` (e.g. the source's real site differs from the API host used as `baseUrl`).                                      |
 | `suspend fun getImageUrl(page: Page): String`                         | Not called unless a `Page.imageUrl` is empty.                   | A page's image URL can't be determined upfront in `getPageList` and must be resolved lazily once the chapter is opened - see [Chapter Pages](#chapter-pages). Make your request with `client` and return the URL directly. |
 | `fun getImageRequest(page: Page): Request`                            | A GET of `page.imageUrl` with `headers`.                        | The image needs other headers or a different URL. A GET without a `Fetch` is sent with `imageFetch`. See [Browser headers](#browser-headers). |
+| `suspend fun getMusicRequest(page: Page): Request`                    | A GET of `page.musicKey` with `headers`.                        | `musicKey` isn't a URL, or the music needs another request first, such as a short-lived signed URL. A GET without a `Fetch` is sent with `Fetch.MEDIA`. |
 | `val imageFetch: Fetch`                                               | `Fetch.IMAGE`.                                                  | The site's page images or covers must go out as built, without browser image headers: `Fetch.NONE`.                                                                                     |
 | `fun getMangaUrl(manga: SManga): String`                              | Returns `baseUrl + manga.url`.                                  | That doesn't land on the manga's real page. Since `SManga.url` is recommended to hold just an ID/slug rather than a full relative path (see [Misc notes](#misc-notes)), the default concatenation often isn't a valid path by itself - override to build the real URL from the ID/slug (e.g. `"$baseUrl/manga/${manga.url}"`).      |
 | `fun getChapterUrl(chapter: SChapter): String`                        | Returns `baseUrl + chapter.url`.                                | Same reasoning as `getMangaUrl`, for chapters.                                                                                                                                                            |
 | `suspend fun getMangaByUrl(url: HttpUrl): SManga?`                    | Throws (unimplemented).                                         | Almost always: this backs URL search (pasting/opening a manga link for this source). Return `null` if the URL isn't recognized - leaving this unimplemented means URL search crashes for this source.  |
 | `suspend fun getMangasByUrl(url: HttpUrl, page: Int): MangasPage`     | Wraps `getMangaByUrl`'s result into a single-item `MangasPage`. | A URL can resolve to more than one manga (e.g. a listing/category page URL) - override this instead of/alongside `getMangaByUrl`.                                                                       |
-| `val supportsRelatedMangas: Boolean`                                  | `false`.                                                         | Recommended whenever the site itself surfaces related/similar manga - set to `true` and implement `fetchRelatedMangaList`. **Only works on Komikku.**                                                   |
+| `val supportsRelatedMangas: Boolean`                                  | `false`.                                                         | Recommended whenever the site itself surfaces related/similar manga - set to `true` and implement `getRelatedMangaList`. **Works on Komikku and apps with tachiyomix 1.7.**                                                   |
 | `val supportRelatedMangasBySearch: Boolean`                           | `false`.                                                         | Related manga should fall back to searching the source by title when a direct related-manga list isn't available. **Only works on Komikku.**                                                           |
-| `suspend fun fetchRelatedMangaList(manga: SManga): List<SManga>`      | Returns `emptyList()`.                                           | Only called when `supportsRelatedMangas` is `true`.                                                                                                                                                      |
+| `suspend fun getRelatedMangaList(manga: SManga): List<SManga>`        | Returns `emptyList()`.                                           | Only called when `supportsRelatedMangas` is `true`.                                                                                                                                                      |
 | `val supportsFilterFetching: Boolean`                                 | `false`.                                                         | The source needs to fetch its filter options from the network - see filter fetching below.                                                                                                              |
 | `suspend fun fetchFilterData(): JsonElement`                          | Returns `JsonNull`.                                              | Paired with `supportsFilterFetching = true`.                                                                                                                                                              |
 | `fun getFilterList(data: JsonElement?): FilterList`                   | Returns an empty `FilterList`.                                   | The source has any filters at all, fetched or static.                                                                                                                                                    |
@@ -1478,19 +1489,20 @@ Optional overrides (each has a working default; override only when your source n
 | `fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder`    | No changes.                                                      | Timeouts, extra interceptors, cookie/cache/DNS config - `client` itself is `final` on `KeiSource`.                                                                                                       |
 | `fun Headers.Builder.configureHeaders(): Headers.Builder`             | No changes.                                                      | Extra default headers beyond the `Referer` `KeiSource` already sets - `headersBuilder()` itself is `final`.                                                                                              |
 
-**`fetchMangaUpdate`:** if manga details and the chapter list come from the same page or the same
+**`getMangaUpdate`:** if manga details and the chapter list come from the same page or the same
 API response, fetch and parse it once and return both the updated `SManga` and the full chapter
 list, regardless of the `fetchDetails`/`fetchChapters` flags - there's no separate request to skip,
 so honoring the flags would just mean discarding data you already parsed. If details and chapters
 instead live behind separate pages/endpoints, only fetch what each flag actually asks for; when
-both `fetchDetails` and `fetchChapters` are `true`, run them concurrently: `fetchMangaUpdate` returns
-`keiyoushi.source.SMangaUpdate` (the callback shape of extensions-lib 1.7), and `KeiSource` runs its `manga` and
-`chapters` callbacks concurrently.
+both `fetchDetails` and `fetchChapters` are `true`, they should run concurrently. `getMangaUpdate` returns
+`keiyoushi.source.model.SMangaUpdate` (the callback shape of extensions-lib 1.7). Apps with tachiyomix 1.7 call its
+`manga` and `chapters` callbacks themselves, only the ones they need; on older apps `KeiSource` runs both concurrently.
+When both callbacks need the same data (such as an id), fetch it up front and do everything else inside the callbacks.
 
 ```kotlin
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.SMangaUpdate
 
-override suspend fun fetchMangaUpdate(
+override suspend fun getMangaUpdate(
     manga: SManga,
     chapters: List<SChapter>,
     fetchDetails: Boolean,
@@ -1527,6 +1539,9 @@ Behavior `KeiSource` gives you for free:
     one.
   - Headers a request already has are kept, fetch metadata and `Origin` the source sets itself included; `Origin` is
     otherwise added where browsers send one (requests other than GET and HEAD, cross-origin XHRs). `from` replaces the `Referer`, also on each redirect.
+  - A site that serves phones and desktops different pages gets the app's `User-Agent` changed with
+    `setMobileUserAgent()` or `setDesktopUserAgent()` (`keiyoushi.network`), never a fixed one:
+    `override fun Headers.Builder.configureHeaders() = setDesktopUserAgent()`.
 - **Filter fetching:** if a source needs to fetch its filter options from the network, set
   `supportsFilterFetching = true`, implement `fetchFilterData()` (returns the raw filter data as a
   `JsonElement`, called on a background coroutine, attempted up to 3 times total on failure, and
@@ -1586,12 +1601,12 @@ behind each `KeiSource` method - see [KeiSource](#keisource) for the method sign
 
 a.k.a. the Browse source entry point in the app (invoked by tapping on the source name).
 
-- The app calls `getPopularManga` which should return a `MangasPage` containing the first batch of
+- The app calls `getPopularMangaList` which should return a `MangasPage` containing the first batch of
   found `SManga` entries.
   - This method supports pagination. When user scrolls the manga list and more results must be fetched,
       the app calls it again with increasing `page` values (starting with `page=1`). This continues while
       `MangasPage.hasNextPage` is passed as `true` and `MangasPage.mangas` is not empty.
-- To show the list properly, the app needs `url`, `title` and `thumbnail_url`. You **must** set them
+- To show the list properly, the app needs `url`, `title` and `thumbnailUrl`. You **must** set them
   here. The rest of the fields could be filled later (refer to Manga Details below).
 
 #### Latest Manga
@@ -1602,12 +1617,12 @@ the source name).
 - Enabled if `supportsLatest` is `true` for a source (defaults to `true` on `KeiSource`; set it to
   `false` if the source has no separate latest listing).
 - Similar to popular manga, but should be fetching the latest entries from a source via
-  `getLatestUpdates`.
+  `getLatestMangaList`.
 
 #### Manga Search
 
 - When the user searches inside the app, `getSearchMangaList` will be called and the rest of the
-  flow is similar to what happens with `getPopularManga`.
+  flow is similar to what happens with `getPopularMangaList`.
   - If search functionality is not available, return `MangasPage(emptyList(), false)`.
   - If the query itself is a URL, `getMangaByUrl` is called instead - see [KeiSource](#keisource).
 - `getFilterList` will be called to get all filters and filter types.
@@ -1646,19 +1661,18 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 
 #### Manga Details
 
-- When a user taps on a manga, `fetchMangaUpdate` is called (with `fetchDetails`/`fetchChapters` set
+- When a user taps on a manga, `getMangaUpdate` is called (with `fetchDetails`/`fetchChapters` set
   according to what's needed) and the results are cached.
   - A `SManga` entry is identified by its `url`.
 - `fetchDetails = true` asks for updated manga details.
   - `SManga.initialized` tells the app whether details need fetching. You do not need to set it
-      yourself: `getMangaUpdate` (the `final` wrapper around `fetchMangaUpdate`) always sets it to
-      `true` on the returned manga.
-  - `SManga.genre` is a string containing a list of all genres separated by `", "`.
-  - `SManga.status` is an "enum" value. Refer to [the values in the `SManga` companion object](https://github.com/tachiyomiorg/extensions-lib/blob/8240b5cfecbd281bc737ac159ea7d4e5825ed3df/library/src/main/java/eu/kanade/tachiyomi/source/model/SManga.kt#L26).
-  - Backups store nearly all known manga fields (author, genre, description, thumbnail, chapters,
+      yourself: `KeiSource` always sets it to `true` on the returned manga.
+  - `SManga.genres` is a list with one entry per genre or tag (`elements.map { it.text() }`, no `joinToString`).
+  - `SManga.status` is an `SManga.Status` value, `SManga.Status.UNKNOWN` by default.
+  - Backups store nearly all known manga fields (author, genres, description, thumbnail, chapters,
       etc.), not just `url`/`title` - restoring a backup writes that stored data straight into the
       local library without a fresh network fetch. Fill in every field you can during
-      `fetchMangaUpdate` (details), since there's no guarantee of another automatic re-fetch beyond
+      `getMangaUpdate` (details), since there's no guarantee of another automatic re-fetch beyond
       a manual Swipe-to-Refresh.
   - If a `SManga` is cached, details are only re-fetched when the user performs a manual update
       (Swipe-to-Refresh).
@@ -1671,9 +1685,9 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 
 #### Chapter
 
-- `SChapter.date_upload` is the [UNIX Epoch time](https://en.wikipedia.org/wiki/Unix_time)
+- `SChapter.dateUpload` is the [UNIX Epoch time](https://en.wikipedia.org/wiki/Unix_time)
   **expressed in milliseconds**.
-  - If you do not pass `SChapter.date_upload` and leave it at zero, the app will use the default date
+  - If you do not pass `SChapter.dateUpload` and leave it at zero, the app will use the default date
       instead, but it is recommended to fill it if available.
   - Use the `keiyoushi.utils` date helpers described in
       [Date parsing - `tryParse` helpers](#date-parsing---tryparse-helpers) to convert the source's
@@ -1683,6 +1697,12 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
       instead.
   - The app will overwrite the dates of existing chapters **UNLESS** `0L` is returned.
   - If the source only provides the manga's update date, assign it to the latest chapter only.
+
+- `SChapter.scanlators` lists the chapter's groups, one entry each (`listOfNotNull(group)` for one).
+
+- If the source has a thumbnail image per chapter, set `SChapter.thumbnail` to
+  `SChapter.Thumbnail(url, aspectRatio)`, where `aspectRatio` is the image's width divided by its height
+  (defaults to `1.0`). Apps without tachiyomix 1.7 don't show it.
 
 - `getChapterUrl` is called when the user taps "Open in WebView" in the reader. Like `getMangaUrl`,
   it defaults to `baseUrl + chapter.url`; override it only when that doesn't resolve to the chapter's
@@ -1702,10 +1722,13 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
   empty. When set, `Page.url` and `Page.imageUrl` must be absolute URLs. `Page.url` may be empty if `imageUrl` is already filled.
 - The list of `Page`s should be returned already sorted; the `index` field is ignored.
 - If you need to pass additional data to the image fetcher, pass it as a URL fragment on `Page.url` (e.g., `url + "#data"`). OkHttp does not send fragments to the server, so there is no need to strip it afterward. For manga- or chapter-level metadata, use `memo` instead (see below).
+- If the site plays background music, set `SChapter.hasMusic` and `Page.musicKey` on every page a track plays on (same
+  key on consecutive pages = one track). Use a stable key, such as the track's id, and override `getMusicRequest` when
+  it isn't a URL. Apps without tachiyomix 1.7 show ` ♫` after the chapter name instead.
 
 ### Misc notes
 
-- **Passing state via `memo` instead of URL fragments:** Instead of hacking URL fragments (`#data`) into `SManga.url` or `SChapter.url` to preserve internal IDs or metadata (which corrupts URLs and breaks when URLs are stripped or parsed), use the `memo: JsonObject` property on `SManga` and `SChapter`. You can attach structured JSON via `buildJsonObject { put("key", value) }` during search or popular listings, and read it back cleanly in `fetchMangaUpdate`, `getChapterList`, or `getPageList` via `manga.memo["key"]?.stringOrNull` or `chapter.memo["key"]?.stringOrNull`. URL fragments should only be used on `Page.url` to pass transient parameters to OkHttp image interceptors:
+- **Passing state via `memo` instead of URL fragments:** Instead of hacking URL fragments (`#data`) into `SManga.url` or `SChapter.url` to preserve internal IDs or metadata (which corrupts URLs and breaks when URLs are stripped or parsed), use the `memo: JsonObject` property on `SManga` and `SChapter`. You can attach structured JSON via `buildJsonObject { put("key", value) }` during search or popular listings, and read it back cleanly in `getMangaUpdate`, `getChapterList`, or `getPageList` via `manga.memo["key"]?.stringOrNull` or `chapter.memo["key"]?.stringOrNull`. URL fragments should only be used on `Page.url` to pass transient parameters to OkHttp image interceptors:
 
   ```kotlin
   import keiyoushi.utils.stringOrNull
@@ -1713,15 +1736,15 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
   import kotlinx.serialization.json.put
 
   // Setting memo when building SManga or SChapter:
-  val manga = SManga.create().apply {
-      url = "/manga/$slug"
-      title = titleText
+  val manga = SManga(
+      url = "/manga/$slug",
+      title = titleText,
       memo = buildJsonObject {
           put("internal_id", id)
-      }
-  }
+      },
+  )
 
-  // Reading memo back in fetchMangaUpdate, getChapterList, or getPageList:
+  // Reading memo back in getMangaUpdate, getChapterList, or getPageList:
   val internalId = manga.memo["internal_id"]?.stringOrNull
   ```
 - **Use `asJsoup()`:** Instead of manually reading the response body and parsing it with Jsoup (`Jsoup.parse(response.body.string())`), use the built-in extension function: `response.asJsoup()` (`import keiyoushi.utils.asJsoup`), which streams the body and closes the response when done.
@@ -1731,11 +1754,11 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 - **Don't override `getImageUrl` unnecessarily:** Only override it if some pages need their image URL resolved lazily (see [Chapter Pages](#chapter-pages)). If `getPageList` already fills in every `Page.imageUrl`, leave it alone - there's no unused method to stub out or throw from.
 - **Cache Regex instances:** Define `Regex` instances at the class level or in a `companion object` so they aren't recompiled on every method call.
 - **Don't cache large data in memory:** Do not hold on to large or unbounded data (e.g. a fetched manga list, parsed DTOs, an entire chapter's page list) in a top-level/class-level `var`/`val`. A source instance is long-lived for the app's lifetime, so anything stored there stays resident and never gets garbage collected. Re-fetch or re-derive the data instead; if a single value genuinely needs caching (e.g. a small auth token), scope it narrowly and keep it small.
-- **Do not hardcode `User-Agent`:** Unless absolutely necessary (e.g., to bypass Cloudflare/protection, or to retrieve a specific mobile layout/different selectors), do not hardcode a specific `User-Agent`. Calling `super.headersBuilder()` already provides the app's default User-Agent.
+- **Do not hardcode `User-Agent`:** Unless absolutely necessary (e.g., to bypass Cloudflare/protection), do not hardcode a specific `User-Agent`; for a site's mobile or desktop layout use `setMobileUserAgent()`/`setDesktopUserAgent()`. Calling `super.headersBuilder()` already provides the app's default User-Agent.
 - **Use `buildString { }`:** When building descriptions or dynamic strings, use Kotlin's `buildString { ... }` instead of manually instantiating a `StringBuilder()`.
 - **Media Types:** `application/json` is intrinsically UTF-8. Avoid using `application/json; charset=utf-8`. Prefer helper functions like `toJsonRequestBody()` instead of manually specifying media types (e.g., `"application/json".toMediaType()`).
-- **`setUrlWithoutDomain()` already URL-encodes spaces:** It replaces literal spaces with `%20` internally before parsing the URL, so you do not need to encode them yourself. Other invalid URI characters, however, make it silently fall back to the full original URL (domain included) instead of stripping it - double-check unusual scraped URLs so a malformed one doesn't silently defeat future domain migrations.
-- **Manga/chapter URLs:** Prefer storing just the ID or slug in `SManga.url` and `SChapter.url`. Storing the relative URL with `setUrlWithoutDomain()` is also acceptable. Avoid absolute URLs to make future domain migrations easier.
+- **`getUrlWithoutDomain()` already URL-encodes spaces:** It replaces literal spaces with `%20` internally before parsing the URL, so you do not need to encode them yourself. Other invalid URI characters, however, make it silently fall back to the full original URL (domain included) instead of stripping it - double-check unusual scraped URLs so a malformed one doesn't silently defeat future domain migrations.
+- **Manga/chapter URLs:** Store just the ID or slug in `SManga.url` and `SChapter.url`, and keep any other data you need in `memo`. Do not store full or relative URLs in new sources: `setUrlWithoutDomain()` is deprecated, and `getUrlWithoutDomain()` is only for existing usage.
 - **Separate custom headers:** When adding custom headers to a request (e.g., for AJAX endpoints), avoid building them inline within a `client.get`/`client.post` call. Instead, assign the modified headers to a separate variable or define them as a class-level property. This improves readability and allows for reuse across multiple requests.
 - **Configurable sources:** By implementing `ConfigurableSource`, you can add settings backed by `SharedPreferences`.
 - **Code organization:** For readability, group related methods together in your extension class (e.g., all popular manga methods, then all latest manga methods, then search methods, and so on). A logical ordering like Popular → Latest → Search → Details → Chapters → Pages → Filters → Utilities makes the class easier to navigate and maintain without needing explicit section header comments.
@@ -1753,10 +1776,10 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 - **When to bump `source { versionId = ... }`:** The `versionId` field in the `source {}` block dictates how the source's ID is auto-computed. **Only bump it if the source's URL structure fundamentally changes** (e.g., old manga URLs no longer work and there is no way to create a redirect). Bumping this forces all users to re-migrate their bookmarks.
 - **Self-hosted sources:** If you are adding a source for a self-hosted server (e.g., StashApp, Komga, Suwayomi), implement the `UnmeteredSource` interface in your class. This tells the app not to apply standard rate-limiting to the user's local server.
 - **Preference listeners:** When implementing `ConfigurableSource`, you do not need to manually save values inside `setOnPreferenceChangeListener`. The Android preference framework saves the value to `SharedPreferences` automatically.
-- **Update Strategy:** For gallery sources or sources where entries are completed upon upload, set `update_strategy = UpdateStrategy.ONLY_FETCH_ONCE` to prevent unnecessary update checks.
+- **Update Strategy:** For gallery sources or sources where entries are completed upon upload, set `updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE` to prevent unnecessary update checks.
 - **Preserving Source ID:** If you change a source's `name` or `lang`, its auto-generated `id` changes, disconnecting existing users' libraries. To prevent this, set `id` explicitly to the old value (found in `index.json`) in the `source {}` block in `build.gradle.kts`. Do NOT override `id` in your source class, as doing so throws a fatal KSP compiler error. See [Renaming existing sources](#renaming-existing-sources).
 - **Avoid hardcoded host checks:** When checking URLs in deep links or search overrides, avoid hardcoding the host string (e.g., `queryUrl.host == "site.com"`). This breaks if mirrors are added. Prefer dynamically checking against the source's `baseUrl`.
-- **Empty Lists vs. Exceptions:** If `getPageList` or the chapter list from `fetchMangaUpdate` finds no items (e.g., a locked or empty chapter), return `emptyList()` instead of throwing a hardcoded exception. The app will display a localized error message.
+- **Empty Lists vs. Exceptions:** If `getPageList` or the chapter list from `getMangaUpdate` finds no items (e.g., a locked or empty chapter), return `emptyList()` instead of throwing a hardcoded exception. The app will display a localized error message.
 - **Keep comments concise and preferably in English:** We recommend writing code comments and KDocs in English to make them accessible to all contributors. Additionally, avoid verbose, redundant, or AI-generated comments explaining obvious code. Keep the code clean and self-documenting.
 
 #### Configurable Sources and Preferences
@@ -1809,20 +1832,20 @@ If the extension uses a theme (via `theme = "<theme_name>"`), deeplinks defined 
 Once deeplinks are declared, implement URL handling. When a deeplink is opened on the device, the app fires a
 search with the full URL as the query.
 
-On `KeiSource` (`libVersion = "1.6"`), simply implement `getMangaByUrl`:
+On `KeiSource`, simply implement `getMangaByUrl`:
 
 ```kotlin
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SManga
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
     if (url.host != baseUrl.toHttpUrl().host) return null
     val id = url.pathSegments.getOrNull(1) ?: return null
-    return SManga.create().apply {
-        this.url = "/manga/$id"
-        title = ...
-    }
+    return SManga(
+        url = "/manga/$id",
+        title = ...,
+    )
 }
 ```
 
@@ -1843,7 +1866,7 @@ adb shell am start -d "<your-link>" -a android.intent.action.VIEW
 In some cases, titles in a source always have the same chapter list (i.e., they are immutable).
 These do not need inclusion in global app updates. Excluding them saves network requests
 and prevents unnecessary load on source servers. To change the update strategy of a `SManga`,
-use the `update_strategy` field. Description of the current possible values follows:
+use the `updateStrategy` field. Description of the current possible values follows:
 
 - `UpdateStrategy.ALWAYS_UPDATE`: Titles marked as always update will be included in the library
   update unless excluded by additional restrictions.
@@ -1945,7 +1968,6 @@ plugins {
 
 keiyoushi {
     baseVersionCode = 1
-    libVersion = "1.6"
 }
 ```
 
@@ -1954,7 +1976,6 @@ If the CMS generates URLs with a consistent structure shared by all sites built 
 ```kotlin
 keiyoushi {
     baseVersionCode = 1
-    libVersion = "1.6"
 
     deeplink {
         path("/manga/..*")
@@ -1967,8 +1988,7 @@ When no `host()` is specified in a theme `deeplink {}` block, the host is resolv
 
 | Field             | Description                                                                                                                                                                                                                                                              |
 |-------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `baseVersionCode` | The theme's base version code. This must be a positive integer and **incremented** whenever a change is made to the theme implementation that affects the extensions.                                                                                                    |
-| `libVersion`      | The extension library version. Must be `"1.6"`, and the theme's main class must extend `KeiSource`. Every extension using the theme inherits this value and must not set its own `libVersion`. |
+| `baseVersionCode` | The theme's base version code. This must be a positive integer and **incremented** whenever a change is made to the theme implementation that affects the extensions. This increments the version of every extension using the theme.                                    |
 | `deeplink {}`     | Declares URL deeplink patterns inherited by all extensions using this theme. See [URL intent filter](#url-intent-filter).                                                                                                                                                |
 
 #### Theme main class
@@ -2000,9 +2020,8 @@ To use a theme in your extension, follow the regular extension creation steps an
 keiyoushi {
     name = "Example" // Replace with your actual source name
     theme = "example" // Replace with your actual theme name
-    versionCode = 1
+    versionCode = 0
     contentWarning = ContentWarning.NSFW
-    libVersion = "1.6" // Must match the theme's own libVersion
 
     source {
         lang = "en"
@@ -2025,6 +2044,8 @@ abstract class MySource : ExampleTheme() { // Replace 'ExampleTheme' with your t
 ```
 
 The final extension version code is automatically calculated during the build as `theme.baseVersionCode + versionCode`.
+
+Incrementing the theme's `baseVersionCode` therefore increments the version of every extension using it; see [Versioning](#versioning).
 
 Because themes are provided as libraries, your extension's main class inherits directly from the theme's base class.
 
@@ -2212,6 +2233,9 @@ Run lint directly on shared modules, such as
 `./gradlew :lib-multisrc:<theme>:lintRelease` or `./gradlew :lib:<name>:lintRelease`.
 Linting only an extension that depends on a shared module does not reliably report issues in the
 dependency itself. If you explicitly changed `core/`, run `./gradlew :core:lintRelease` as well.
+
+Lint only fails on errors, but it prints warnings too: fix the ones on lines you changed. The PR
+check shows them as annotations on the changed lines.
 
 ## Submitting the changes
 
