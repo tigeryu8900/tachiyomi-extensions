@@ -71,6 +71,27 @@
         ]
       },
       {
+        "name": "Kensscan",
+        "packageName": "eu.kanade.tachiyomi.extension.en.kensscan",
+        "resources": {
+          "apkUrl": "https://github.com/tigeryu8900/tachiyomi-extensions/releases/download/5ed44cc/tachiyomi-en.kensscan-v1.6.70.apk",
+          "iconUrl": "https://cdn.jsdelivr.net/gh/keiyoushi/extensions-source@main/src/en/kensscan/res/mipmap-xxxhdpi/ic_launcher.png",
+          "jarUrl": "https://github.com/tigeryu8900/tachiyomi-extensions/releases/download/5ed44cc/tachiyomi-en.kensscan-v1.6.70.jar"
+        },
+        "extensionLib": "1.6",
+        "versionCode": "106070",
+        "versionName": "1.6.70",
+        "contentWarning": "CONTENT_WARNING_MIXED",
+        "sources": [
+          {
+            "id": "8764527828239838961",
+            "name": "Kensscan",
+            "language": "en",
+            "homeUrl": "https://kensscan.com"
+          }
+        ]
+      },
+      {
         "name": "KeroScans",
         "packageName": "eu.kanade.tachiyomi.extension.en.keroscans",
         "resources": {
