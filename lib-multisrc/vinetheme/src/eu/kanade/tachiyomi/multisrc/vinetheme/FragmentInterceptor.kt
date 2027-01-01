@@ -29,12 +29,16 @@ class FragmentInterceptor : Interceptor {
                 ?: throw IOException("Failed to decode image")
             // One pixel wider and taller: the site's layouts leave 1 px gaps between parts
             canvas.drawBitmap(bitmap, null, Rect(part.x, part.y, part.x + part.width + 1, part.y + part.height + 1), null)
+            // TACH -->
             bitmap.recycle()
+            // <-- TACH
         }
 
         val buffer = Buffer()
         page.compress(Bitmap.CompressFormat.JPEG, 90, buffer.outputStream())
+        // TACH -->
         page.recycle()
+        // <-- TACH
         return response.newBuilder()
             .request(request)
             .body(buffer.asResponseBody(JPEG))

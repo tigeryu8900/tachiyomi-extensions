@@ -10,6 +10,6 @@ dependencies {
 
 keiyoushi {
     // TACH -->
-    baseVersionCode = 22
+    baseVersionCode = 23
     // <-- TACH
 }

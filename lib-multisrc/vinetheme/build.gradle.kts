@@ -7,7 +7,9 @@ dependencies {
 }
 
 keiyoushi {
-    baseVersionCode = 13
+    // TACH -->
+    baseVersionCode = 14
+    // <-- TACH
 
     deeplink {
         path("/series/comic/..*")
