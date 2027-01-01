@@ -116,15 +116,15 @@ abstract class Kensscan :
         // TACH -->
         val pages = super.parsePages(document)
         return document.selectFirst("section.kvp-lock")?.let { section ->
-            val groups = """^(.+)(\d+)(\.\w+)$""".toRegex().find(pages[0].url)!!.groups
+            val groups = """^(.+)(\d+)(\.\w+)$""".toRegex().find(pages[0].imageUrl!!)!!.groups
             val more = section
                 .selectFirst(".kvp-lock__title")
                 ?.text()
                 ?.let { """\d+""".toRegex().find(it)?.value }
                 ?.toInt() ?: 0
-            val start = groups[1]!!.value.toInt() + 1
+            val start = groups[2]!!.value.toInt() + 1
             pages + (start..<start + more).mapIndexed { index, i ->
-                Page(pages.size + index, document.location(), imageUrl = "${groups[0]!!.value}${i}${groups[2]!!.value}")
+                Page(pages.size + index, document.location(), imageUrl = "${groups[1]!!.value}${i}${groups[3]!!.value}")
             }
         } ?: pages
         // <-- TACH
