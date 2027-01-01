@@ -116,7 +116,7 @@ abstract class Kensscan :
         // TACH -->
         val pages = super.parsePages(document)
         return document.selectFirst("section.kvp-lock")?.let { section ->
-            val groups = """^(.+)(\d+)(\.\w+)$""".toRegex().find(pages[0].imageUrl!!)!!.groups
+            val groups = """^(.+)(\d+)(\.\w+)$""".toRegex().find(pages.last().imageUrl!!)!!.groups
             val more = section
                 .selectFirst(".kvp-lock__title")
                 ?.text()
