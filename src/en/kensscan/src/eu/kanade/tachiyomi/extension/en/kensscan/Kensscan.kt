@@ -111,8 +111,23 @@ abstract class Kensscan :
         if (document.selectFirst("section.kvp-lock") != null) {
             error("VIP early access chapter. Log in via WebView with a VIP account to read it.")
         }
-        <-- TACH */
         return super.parsePages(document)
+        <-- TACH */
+        // TACH -->
+        val pages = super.parsePages(document)
+        return document.selectFirst("section.kvp-lock")?.let { section ->
+            val groups = """^(.+)(\d+)(\.\w+)$""".toRegex().find(pages[0].url)!!.groups
+            val more = section
+                .selectFirst(".kvp-lock__title")
+                ?.text()
+                ?.let { """\d+""".toRegex().find(it)?.value }
+                ?.toInt() ?: 0
+            val start = groups[1]!!.value.toInt() + 1
+            pages + (start..<start + more).mapIndexed { index, i ->
+                Page(pages.size + index, document.location(), imageUrl = "${groups[0]!!.value}${i}${groups[2]!!.value}")
+            }
+        } ?: pages
+        // <-- TACH
     }
 
     override suspend fun fetchFilterData(): JsonElement = client.get(searchUrlBuilder(1, "").build(), Fetch.DOCUMENT).asJsoup()
